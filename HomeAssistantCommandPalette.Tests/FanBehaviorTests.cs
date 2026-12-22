@@ -92,4 +92,30 @@ public class FanBehaviorTests
             .Any(i => i.Command?.Name?.StartsWith("Speed up", System.StringComparison.Ordinal) == true);
         Assert.False(hasSpeedUp);
     }
+
+    private static List<CommandContextItem> BuildItems(in DomainCtx ctx)
+    {
+        var items = new List<IContextItem>();
+        new FanBehavior().AddContextItems(in ctx, items);
+        return items.Cast<CommandContextItem>().ToList();
+    }
+
+    [Theory]
+    [InlineData(0L, "Speed up to 16%", null)]
+    [InlineData(16L, "Speed up to 33%", "Speed down to 0%")]
+    [InlineData(17L, "Speed up to 33%", "Speed down to 0%")]
+    [InlineData(50L, "Speed up to 66%", "Speed down to 33%")]
+    [InlineData(66L, "Speed up to 83%", "Speed down to 50%")]
+    [InlineData(100L, null, "Speed down to 83%")]
+    public void Six_speed_fan_steps_one_level_at_a_time(long percentage, string? up, string? down)
+    {
+        var (ctx, _) = MakeCtx(attrs: new Dictionary<string, object?>
+        {
+            ["percentage"] = percentage,
+            ["percentage_step"] = 16.666666666666668,
+        });
+        var names = BuildItems(in ctx).Select(i => i.Command?.Name ?? string.Empty).ToList();
+        Assert.Equal(up, names.SingleOrDefault(n => n.StartsWith("Speed up", System.StringComparison.Ordinal)));
+        Assert.Equal(down, names.SingleOrDefault(n => n.StartsWith("Speed down", System.StringComparison.Ordinal)));
+    }
 }

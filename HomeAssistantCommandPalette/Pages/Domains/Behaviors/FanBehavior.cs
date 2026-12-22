@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using HomeAssistantCommandPalette.Commands;
+using HomeAssistantCommandPalette.Models;
 using HomeAssistantCommandPalette.Services;
 using Microsoft.CommandPalette.Extensions;
 using Microsoft.CommandPalette.Extensions.Toolkit;
@@ -38,30 +39,26 @@ public sealed class FanBehavior : DomainBehavior
         var supportsSpeed = sf < 0 || (sf & SetSpeed) == SetSpeed;
         if (!supportsSpeed) return;
 
-        // Speed up / down — single step from current percentage. Skip
-        // when the device doesn't publish percentage_step, or when the
-        // resulting value would clamp out of range.
-        var currentPct = entity.Attributes.TryGetValue("percentage", out var pv)
-            ? pv switch { long l => (double)l, double d => d, _ => double.NaN }
-            : double.NaN;
-        var step = entity.Attributes.TryGetValue("percentage_step", out var sv)
-            ? sv switch { long l => (double)l, double d => d, _ => double.NaN }
-            : double.NaN;
+        var speedCount = SpeedCount(entity);
 
-        if (!double.IsNaN(currentPct) && !double.IsNaN(step) && step > 0)
+        // Speed up / down — one level from the current one. Skip when the
+        // device doesn't publish a usable percentage_step, or when the
+        // resulting level would be out of range.
+        if (speedCount > 0 && DomainHelpers.TryGetDouble(entity.Attributes, "percentage", out var currentPct))
         {
-            var up = (int)Math.Round(currentPct + step);
-            var down = (int)Math.Round(currentPct - step);
-            if (up <= 100)
+            var level = (int)Math.Round(currentPct * speedCount / 100);
+            if (level < speedCount)
             {
+                var up = LevelToPercentage(level + 1, speedCount);
                 items.Add(new CommandContextItem(new CallServiceCommand(
                     ctx.Client, "fan", "turn_on", entity.EntityId,
                     $"Speed up to {up}%", icon: Icons.Fan,
                     extraData: new Dictionary<string, object?> { ["percentage"] = up },
                     onSuccess: ctx.OnSuccess)));
             }
-            if (down >= 0)
+            if (level > 0)
             {
+                var down = LevelToPercentage(level - 1, speedCount);
                 items.Add(new CommandContextItem(new CallServiceCommand(
                     ctx.Client, "fan", "turn_on", entity.EntityId,
                     $"Speed down to {down}%", icon: Icons.Fan,
@@ -88,6 +85,17 @@ public sealed class FanBehavior : DomainBehavior
             },
         });
     }
+
+    // Returns 0 when percentage_step is missing or invalid. Percentages are
+    // sent as integers, so more than 100 levels can't be told apart.
+    private static int SpeedCount(HaEntity entity)
+        => DomainHelpers.TryGetDouble(entity.Attributes, "percentage_step", out var step) && step is > 0 and <= 100
+            ? (int)Math.Min(100, Math.Round(100 / step))
+            : 0;
+
+    // Rounds down: HA commonly rounds up when mapping a percentage to a
+    // level, so 17% on a six-speed fan would select speed 2, not speed 1.
+    private static int LevelToPercentage(int level, int speedCount) => level * 100 / speedCount;
 
     public override void AddDetailRows(in DomainCtx ctx, List<IDetailsElement> rows)
     {
