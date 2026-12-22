@@ -29,7 +29,7 @@ Download the `.msixbundle` from the
 then:
 
 ```powershell
-Add-AppxPackage .\HomeAssistantCommandPalette_1.1.0.0.msixbundle
+Add-AppxPackage .\HomeAssistantCommandPalette_1.2.0.0.msixbundle
 ```
 
 ### Build from source
