@@ -133,6 +133,16 @@ try {
         $content = $content -replace 'SplashScreen Image="Assets\\[^"]+"', 'SplashScreen Image="Assets\SplashScreen.scale-200.png"'
         $content = $content -replace '<Logo>Assets\\[^<]+</Logo>', '<Logo>Assets\StoreLogo.scale-200.png</Logo>'
 
+        # Visual Studio normally fills these in. Left as they are, Windows can't
+        # find the exe when the app is opened from the Start menu or the Store.
+        $content = $content.Replace('$targetnametoken$', $ExtensionName)
+        $content = $content.Replace('$targetentrypoint$', 'Windows.FullTrustApplication')
+
+        # makeappx runs with /nv, so it doesn't catch any of this.
+        if ($content -match '\$\w+\$') { throw "AppxManifest.xml still has the placeholder $($Matches[0])" }
+        $exe = ([xml]$content).Package.Applications.Application.Executable
+        if (-not (Test-Path (Join-Path $stagingDir $exe))) { throw "AppxManifest.xml starts $exe, which isn't in the package" }
+
         [System.IO.File]::WriteAllText($manifestDst, $content, [System.Text.UTF8Encoding]::new($true))
 
         Remove-Item (Join-Path $stagingDir "Package.appxmanifest") -ErrorAction SilentlyContinue

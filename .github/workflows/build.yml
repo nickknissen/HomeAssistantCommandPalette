@@ -33,3 +33,8 @@ jobs:
           -p:RuntimeIdentifier=win-${{ matrix.platform }}
           -p:PublishSingleFile=false
           -p:PublishTrimmed=false
+
+      # Same script as the release, unsigned, so packaging errors show up here first.
+      - name: Package MSIX (${{ matrix.platform }})
+        shell: pwsh
+        run: .\HomeAssistantCommandPalette\build-msix.ps1 -Version 0.0.1 -Platforms ${{ matrix.platform }}
