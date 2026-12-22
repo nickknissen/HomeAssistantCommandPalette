@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using HomeAssistantCommandPalette.Commands;
 using HomeAssistantCommandPalette.Models;
+using HomeAssistantCommandPalette.Pages.Forms;
 using HomeAssistantCommandPalette.Services;
 using Microsoft.CommandPalette.Extensions;
 using Microsoft.CommandPalette.Extensions.Toolkit;
@@ -14,6 +15,8 @@ public sealed class FanBehavior : DomainBehavior
     // direction, presets) aren't gated on context items here — direction
     // and oscillation are read-only rows; preset_mode is read-only too.
     private const long SetSpeed = 1;
+
+    private const int MaxListedSpeeds = 10;
 
     public override string Domain => "fan";
 
@@ -67,23 +70,47 @@ public sealed class FanBehavior : DomainBehavior
             }
         }
 
-        // Speed presets — mirrors lights' brightness shape. 0% is
-        // intentionally omitted because Turn off already exists above.
-        var client = ctx.Client;
-        var onSuccess = ctx.OnSuccess;
-        var entityId = entity.EntityId;
+        // 0% is intentionally omitted because Turn off already exists above.
         items.Add(new CommandContextItem(new NoOpCommand())
         {
             Title = "Set speed…",
             Icon = Icons.Fan,
-            MoreCommands = new IContextItem[]
-            {
-                SpeedPreset(client, entityId, onSuccess, 25),
-                SpeedPreset(client, entityId, onSuccess, 50),
-                SpeedPreset(client, entityId, onSuccess, 75),
-                SpeedPreset(client, entityId, onSuccess, 100),
-            },
+            MoreCommands = BuildSpeedItems(in ctx, speedCount),
         });
+    }
+
+    private static IContextItem[] BuildSpeedItems(in DomainCtx ctx, int speedCount)
+    {
+        var client = ctx.Client;
+        var onSuccess = ctx.OnSuccess;
+        var entity = ctx.Entity;
+        var speeds = new List<IContextItem>();
+
+        if (speedCount is > 0 and <= MaxListedSpeeds)
+        {
+            for (var level = 1; level <= speedCount; level++)
+            {
+                var pct = LevelToPercentage(level, speedCount);
+                speeds.Add(SpeedPreset(client, entity.EntityId, onSuccess, pct, $"Speed {level} ({pct}%)"));
+            }
+            return speeds.ToArray();
+        }
+
+        foreach (var pct in new[] { 25, 50, 75, 100 })
+        {
+            speeds.Add(SpeedPreset(client, entity.EntityId, onSuccess, pct, $"{pct}%"));
+        }
+
+        if (speedCount > MaxListedSpeeds)
+        {
+            speeds.Add(new CommandContextItem(new HelperFormPage(
+                entity,
+                new FanPercentageFormContent(entity, client, onSuccess),
+                "Custom percentage…",
+                Icons.Fan)));
+        }
+
+        return speeds.ToArray();
     }
 
     // Returns 0 when percentage_step is missing or invalid. Percentages are
@@ -113,13 +140,13 @@ public sealed class FanBehavior : DomainBehavior
             rows.Add(DomainHelpers.Row("Direction", dirs));
     }
 
-    private static CommandContextItem SpeedPreset(IHaClient client, string entityId, Action onSuccess, int pct)
+    private static CommandContextItem SpeedPreset(IHaClient client, string entityId, Action onSuccess, int pct, string label)
         => new(new CallServiceCommand(
             client, "fan",
             // turn_on with percentage starts the fan if it was off
             // (matches Raycast and avoids a no-op when state="off").
             "turn_on", entityId,
-            $"{pct}%", icon: Icons.Fan,
+            label, icon: Icons.Fan,
             extraData: new Dictionary<string, object?> { ["percentage"] = pct },
             onSuccess: onSuccess));
 }
