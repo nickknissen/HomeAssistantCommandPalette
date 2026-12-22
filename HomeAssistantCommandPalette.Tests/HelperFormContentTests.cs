@@ -39,6 +39,51 @@ public class HelperFormContentTests
     }
 
     [Fact]
+    public void Fan_percentage_form_turns_on_with_percentage()
+    {
+        var client = new RecordingHaClient();
+        var entity = TestEntities.Make("fan.bedroom", "off");
+        var form = new FanPercentageFormContent(entity, client, () => { });
+
+        form.SubmitForm("{\"percentage\":\"37\"}");
+
+        var call = Assert.Single(client.Calls);
+        Assert.Equal(("fan", "turn_on", "fan.bedroom"), (call.Domain, call.Service, call.EntityId));
+        Assert.Equal(37, call.ExtraData!["percentage"]);
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{\"percentage\":\"\"}")]
+    [InlineData("{\"percentage\":0}")]
+    [InlineData("{\"percentage\":101}")]
+    [InlineData("{\"percentage\":37.5}")]
+    public void Fan_percentage_form_rejects_invalid_input(string inputs)
+    {
+        var client = new RecordingHaClient();
+        var form = new FanPercentageFormContent(TestEntities.Make("fan.bedroom", "on"), client, () => { });
+
+        form.SubmitForm(inputs);
+
+        Assert.Empty(client.Calls);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0L)]
+    [InlineData(40L)]
+    public void Fan_percentage_form_template_is_valid_json(object? percentage)
+    {
+        var entity = TestEntities.Make("fan.bedroom", "on", attributes: new Dictionary<string, object?> { ["percentage"] = percentage });
+        var form = new FanPercentageFormContent(entity, new RecordingHaClient(), () => { });
+
+        using var template = System.Text.Json.JsonDocument.Parse(form.TemplateJson);
+        var input = template.RootElement.GetProperty("body")[0];
+
+        Assert.Equal(percentage is 40L, input.TryGetProperty("value", out _));
+    }
+
+    [Fact]
     public void Input_select_form_calls_select_option()
     {
         var client = new RecordingHaClient();

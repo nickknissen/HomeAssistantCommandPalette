@@ -118,6 +118,49 @@ internal sealed partial class InputNumberFormContent : HelperServiceFormContent
     protected override string Service => "set_value";
 }
 
+internal sealed partial class FanPercentageFormContent : HelperServiceFormContent
+{
+    public FanPercentageFormContent(HaEntity entity, IHaClient client, Action onSuccess)
+        : base(entity, client, onSuccess)
+    {
+        var valueAttr = TryGetDouble(entity, "percentage", out var current) && current is >= 1 and <= 100
+            ? $", \"value\": {FormatNum(Math.Floor(current))}"
+            : string.Empty;
+
+        TemplateJson = $$"""
+        {
+          "type": "AdaptiveCard",
+          "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+          "version": "1.5",
+          "body": [
+            { "type": "Input.Number", "id": "percentage", "label": "Speed (%)"{{valueAttr}}, "min": 1, "max": 100 }
+          ],
+          "actions": [ { "type": "Action.Submit", "title": "Submit" } ]
+        }
+        """;
+    }
+
+    protected override bool TryBuildServiceData(JsonObject inputs, out IReadOnlyDictionary<string, object?> data, out string error)
+    {
+        var raw = inputs["percentage"]?.ToString();
+        if (!int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var percentage)
+            || percentage is < 1 or > 100)
+        {
+            data = EmptyData;
+            error = "Enter a whole number from 1 to 100.";
+            return false;
+        }
+
+        data = new Dictionary<string, object?> { ["percentage"] = percentage };
+        error = string.Empty;
+        return true;
+    }
+
+    protected override string Domain => "fan";
+
+    protected override string Service => "turn_on";
+}
+
 internal sealed partial class InputSelectFormContent : HelperServiceFormContent
 {
     public InputSelectFormContent(HaEntity entity, IHaClient client, Action onSuccess)
